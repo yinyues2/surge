@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/sync-finance-rules.yml'
+      - 'scripts/publish_rules.sh'
 
 permissions: {}
 
@@ -29,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 0
       - name: Check out Clash source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,22 +82,7 @@ jobs:
               os.replace(temp, target)
               print(f"Mirrored {len(current)} Finance rules")
           PY
-      - name: Publish Finance.list if changed
+      - name: Publish validated Finance mirror with safe retry
         shell: bash
-        run: |
-          set -euo pipefail
-          git add -- Finance.list
-          if git diff --cached --quiet -- Finance.list; then
-            echo 'Finance Surge mirror unchanged.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git diff --cached --check -- Finance.list
-          git fetch --no-tags origin refs/heads/main
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
-            echo '::error::Surge main changed; rerun.'
-            exit 1
-          fi
-          git -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --only -m 'chore: sync Finance rules from Clash' -- Finance.list
-          git push origin HEAD:refs/heads/main
+        timeout-minutes: 3
+        run: bash scripts/publish_rules.sh surge Finance

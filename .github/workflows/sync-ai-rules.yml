@@ -10,6 +10,7 @@ on:
       - main
     paths:
       - '.github/workflows/sync-ai-rules.yml'
+      - 'scripts/publish_rules.sh'
 
 permissions: {}
 
@@ -34,7 +35,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: true
 
       - name: Check out the public Clash source
@@ -100,28 +101,7 @@ jobs:
               print(f'Updated AI.list: {len(previous_rules)} -> {len(surge_rules)} unique rules; source bytes preserved.')
           PY
 
-      - name: Commit and push changed AI.list
+      - name: Publish validated AI mirror with safe retry
+        shell: bash
         timeout-minutes: 3
-        run: |
-          set -euo pipefail
-          git add -- AI.list
-          if git diff --cached --quiet -- AI.list; then
-            printf '%s\n' 'AI.list is unchanged; no commit was created.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git diff --cached --check -- AI.list
-
-          # Do not publish over changes made while the mirror was being prepared.
-          git fetch --no-tags origin refs/heads/main
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
-            printf '%s\n' '::error::main changed while AI.list was prepared. Re-run this workflow against the latest main branch.'
-            exit 1
-          fi
-
-          git -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --only -m 'chore: sync AI rules from Clash' -- AI.list
-
-          # A concurrent push or branch protection must fail without force-push.
-          git push origin HEAD:refs/heads/main
-          printf '%s\n' 'Updated the original surge/main/AI.list from the validated Clash outputs.' >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/publish_rules.sh surge AI

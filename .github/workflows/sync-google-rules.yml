@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/sync-google-rules.yml'
+      - 'scripts/publish_rules.sh'
 
 permissions: {}
 
@@ -29,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Check out Clash source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,22 +86,7 @@ jobs:
               print(f"Unchanged: {len(new)} Google rules")
           PY
 
-      - name: Publish Google.list if changed
+      - name: Publish validated Google mirror with safe retry
         shell: bash
-        run: |
-          set -euo pipefail
-          git add -- Google.list
-          if git diff --cached --quiet -- Google.list; then
-            echo 'Google Surge mirror unchanged.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git diff --cached --check -- Google.list
-          git fetch --no-tags origin refs/heads/main
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
-            echo '::error::Surge main changed; rerun to avoid stale commit.'
-            exit 1
-          fi
-          git -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --only -m 'chore: sync Google rules from Clash' -- Google.list
-          git push origin HEAD:refs/heads/main
+        timeout-minutes: 3
+        run: bash scripts/publish_rules.sh surge Google
